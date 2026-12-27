@@ -63,10 +63,46 @@ jobs:
             "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose "$RUNNER_TEMP/animal-balloons-release.apk"
 
-      - name: Upload signed APK
+      - name: Diagnose APK integrity and Android compatibility
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/animal-balloons-release.apk"
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          REPORT="$RUNNER_TEMP/apk-diagnostics.txt"
+          test -s "$APK"
+          {
+            echo "=== APK FILE ==="
+            ls -lh "$APK"
+            sha256sum "$APK"
+            echo
+            echo "=== ZIP INTEGRITY ==="
+            unzip -t "$APK"
+            echo
+            echo "=== PACKAGE / SDK / FEATURES ==="
+            "$BUILD_TOOLS/aapt" dump badging "$APK"
+            echo
+            echo "=== SIGNATURE VERIFICATION AND CERTIFICATE ==="
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+            echo
+            echo "=== ZIP ALIGNMENT ==="
+            "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+            echo
+            echo "=== NATIVE LIBRARIES / ABI ==="
+            unzip -Z1 "$APK" | grep -E '^lib/[^/]+/[^/]+\.so$' || echo "No native .so libraries found"
+            echo
+            echo "=== ANDROID MANIFEST SDK DETAILS ==="
+            "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E 'uses-sdk|versionCode|versionName|package|sdkVersion|targetSdkVersion|uses-feature|uses-permission' || true
+          } 2>&1 | tee "$REPORT"
+          mkdir -p "$RUNNER_TEMP/apk-diagnostic-artifact"
+          cp "$APK" "$RUNNER_TEMP/apk-diagnostic-artifact/animal-balloons-release.apk"
+          cp "$REPORT" "$RUNNER_TEMP/apk-diagnostic-artifact/apk-diagnostics.txt"
+
+      - name: Upload signed APK and diagnostics
         uses: actions/upload-artifact@v4
         with:
           name: animal-balloons-signed-apk
-          path: ${{ runner.temp }}/animal-balloons-release.apk
+          path: |
+            ${{ runner.temp }}/apk-diagnostic-artifact/animal-balloons-release.apk
+            ${{ runner.temp }}/apk-diagnostic-artifact/apk-diagnostics.txt
           if-no-files-found: error
           retention-days: 14
