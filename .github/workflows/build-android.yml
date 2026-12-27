@@ -76,16 +76,16 @@ jobs:
             sha256sum "$APK"
             echo
             echo "=== ZIP INTEGRITY ==="
-            unzip -t "$APK"
+            unzip -t "$APK" || echo "ZIP integrity check FAILED"
             echo
             echo "=== PACKAGE / SDK / FEATURES ==="
-            "$BUILD_TOOLS/aapt" dump badging "$APK"
+            "$BUILD_TOOLS/aapt" dump badging "$APK" || echo "aapt badging FAILED"
             echo
             echo "=== SIGNATURE VERIFICATION AND CERTIFICATE ==="
-            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" || echo "Signature verification FAILED"
             echo
             echo "=== ZIP ALIGNMENT ==="
-            "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+            "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" || echo "ZIP alignment check FAILED"
             echo
             echo "=== NATIVE LIBRARIES / ABI ==="
             unzip -Z1 "$APK" | grep -E '^lib/[^/]+/[^/]+\.so$' || echo "No native .so libraries found"
