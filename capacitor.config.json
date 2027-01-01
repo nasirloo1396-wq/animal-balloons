@@ -1,6 +1,8 @@
 {
-  "appId": "ir.nabtasvir.animalballoons",
-  "appName": "بادکنک‌های حیوانات",
-  "webDir": "www",
-  "bundledWebRuntime": false
+  "appId":"ir.nabtasvir.animalballoons",
+  "appName":"بادکنک‌های حیوانات",
+  "webDir":"www",
+  "server":{"hostname":"localhost","androidScheme":"https","cleartext":false,"allowNavigation":[]},
+  "android":{"allowMixedContent":false,"webContentsDebuggingEnabled":false},
+  "plugins":{"App":{"disableBackButtonHandler":false}}
 }

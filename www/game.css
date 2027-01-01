@@ -1,0 +1,30 @@
+/* Release 1.1.0: retain the existing art/layout, add responsive navigation. */
+#app{height:100%;height:100dvh;max-height:100%;padding-bottom:env(safe-area-inset-bottom,0px)}
+.scr{overflow:auto;justify-content:safe center;padding:16px;gap:12px}
+#start{padding-top:70px}
+#hud{flex-shrink:0}
+#tools{display:flex;gap:8px;justify-content:space-between}
+.small-btn{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;border:0;border-radius:20px;background:#fff;color:#17325c;font-weight:800;cursor:pointer}
+#modal{z-index:20;background:rgba(15,35,60,.85);color:white}
+#modal .panel{background:#fff;color:#17325c;border-radius:24px;padding:20px;max-width:340px;width:100%;display:flex;flex-direction:column;gap:14px}
+#modal .panel button{width:100%;font-size:20px;padding:12px 16px}
+#modal .secondary{background:#e8f4ff;color:#17325c;box-shadow:none}
+#storageNotice{font-size:14px;background:#fff2c6;color:#633f00;border-radius:10px;padding:6px 10px}
+#end #alb{grid-template-columns:repeat(auto-fit,minmax(28px,1fr));width:100%}
+#prog{font-size:clamp(13px,3.8vw,20px);letter-spacing:0}
+.sub{flex-wrap:wrap;justify-content:space-around}
+#tc:focus-visible,button:focus-visible{outline:3px solid #ffd23f;outline-offset:3px}
+@media(max-height:500px){#te{font-size:44px}#tn{font-size:20px}#tc{padding:4px 10px}#hud{gap:3px}#medal{font-size:46px}#stars{font-size:28px}.scr{gap:8px}h1{font-size:26px}button.big{font-size:20px;padding:9px 24px}#fact #fe{font-size:52px!important}#fact #fn{font-size:24px!important}#fl p{font-size:16px}}
+@media(max-width:350px){#te{font-size:58px}#tn{font-size:20px}#tc .sp{font-size:28px}#tc{gap:6px;padding:6px 10px}h1{font-size:28px}}
+/* Avoid shrinking the album into a single clipped row on short screens. */
+.scr > *{flex-shrink:0}
+#end,#fact{background:rgba(20,40,70,.92)}
+#end{gap:8px;padding:12px}
+#end #medal{font-size:62px;line-height:1.15}
+#end #stars{font-size:36px}
+#end #es{font-size:20px}
+#end #rank{font-size:17px}
+#end #nw{font-size:16px}
+#end #alb{max-height:24vh;min-height:84px;overflow:auto;align-content:start}
+#end #next{font-size:23px;padding:10px 24px}
+@media(max-height:500px){#end #medal{font-size:42px}#end #stars{font-size:28px}#end #alb{min-height:60px}}

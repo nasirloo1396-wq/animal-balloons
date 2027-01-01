@@ -1,108 +1,69 @@
 name: Build signed Android APK
-
 on:
   workflow_dispatch:
-
+  push:
+    branches: [trial/animal-balloons-1.1.0]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+          cache: npm
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Check web entry point
-        run: test -f www/index.html
-
+      - name: Install pinned dependencies
+        run: npm ci
+      - name: Test game logic
+        run: npm test
       - name: Generate Android project
-        run: npx cap add android
-
-      - name: Sync web assets
-        run: npx cap sync android
-
-      - name: Build release APK
+        run: |
+          npx cap add android
+          npx cap sync android
+          python3 -m pip install pillow==11.3.0
+          python3 scripts/configure-android.py
+      - name: Build APK
         working-directory: android
         run: ./gradlew assembleRelease
-
-      - name: Decode signing key
+      - name: Sign and validate release candidate
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "Missing ANDROID_KEYSTORE_BASE64 secret" && exit 1)
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/animal-balloons-release.jks"
-
-      - name: Sign APK
-        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
-          APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          test -f "$APK"
-          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks "$RUNNER_TEMP/animal-balloons-release.jks" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEY_PASSWORD \
-            --out "$RUNNER_TEMP/animal-balloons-release.apk" \
-            "$APK"
-          "$BUILD_TOOLS/apksigner" verify --verbose "$RUNNER_TEMP/animal-balloons-release.apk"
-
-      - name: Diagnose APK integrity and Android compatibility
-        run: |
           set -euo pipefail
-          APK="$RUNNER_TEMP/animal-balloons-release.apk"
-          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          REPORT="$RUNNER_TEMP/apk-diagnostics.txt"
-          test -s "$APK"
-          {
-            echo "=== APK FILE ==="
-            ls -lh "$APK"
-            sha256sum "$APK"
-            echo
-            echo "=== ZIP INTEGRITY ==="
-            unzip -t "$APK" || echo "ZIP integrity check FAILED"
-            echo
-            echo "=== PACKAGE / SDK / FEATURES ==="
-            "$BUILD_TOOLS/aapt" dump badging "$APK" || echo "aapt badging FAILED"
-            echo
-            echo "=== SIGNATURE VERIFICATION AND CERTIFICATE ==="
-            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" || echo "Signature verification FAILED"
-            echo
-            echo "=== ZIP ALIGNMENT ==="
-            "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" || echo "ZIP alignment check FAILED"
-            echo
-            echo "=== NATIVE LIBRARIES / ABI ==="
-            unzip -Z1 "$APK" | grep -E '^lib/[^/]+/[^/]+\.so$' || echo "No native .so libraries found"
-            echo
-            echo "=== ANDROID MANIFEST SDK DETAILS ==="
-            "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E 'uses-sdk|versionCode|versionName|package|sdkVersion|targetSdkVersion|uses-feature|uses-permission' || true
-          } 2>&1 | tee "$REPORT"
-          mkdir -p "$RUNNER_TEMP/apk-diagnostic-artifact"
-          cp "$APK" "$RUNNER_TEMP/apk-diagnostic-artifact/animal-balloons-release.apk"
-          cp "$REPORT" "$RUNNER_TEMP/apk-diagnostic-artifact/apk-diagnostics.txt"
-
-      - name: Upload signed APK and diagnostics
-        uses: actions/upload-artifact@v4
+          test -n "$ANDROID_KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
+          umask 077
+          KEY="$RUNNER_TEMP/animal-balloons-release.jks"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEY"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          OUT="$RUNNER_TEMP/candidate"
+          mkdir -p "$OUT"
+          APK="$OUT/animal-balloons-1.1.0-trial.apk"
+          "$BT/zipalign" -f -v 4 "$IN" "$RUNNER_TEMP/ab-aligned.apk"
+          "$BT/apksigner" sign --ks "$KEY" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$APK" "$RUNNER_TEMP/ab-aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$OUT/apk-diagnostics.txt"
+          grep -qi '78a5eb1fc0da2e1124a30382da066055b105b5facbd1eb913e2913a7030aeb84' "$OUT/apk-diagnostics.txt"
+          "$BT/zipalign" -c -v 4 "$APK"
+          unzip -tq "$APK"
+          "$BT/aapt" dump badging "$APK" | tee -a "$OUT/apk-diagnostics.txt"
+          grep -F "package: name='ir.nabtasvir.animalballoons' versionCode='2' versionName='1.1.0'" "$OUT/apk-diagnostics.txt"
+          if "$BT/aapt" dump permissions "$APK" | grep -q 'android.permission.INTERNET'; then echo 'Unexpected Internet permission'; exit 1; fi
+          unzip -p "$APK" assets/capacitor.plugins.json | grep -q 'com.capacitorjs.plugins.app.AppPlugin'
+          sha256sum "$APK" | tee -a "$OUT/apk-diagnostics.txt"
+          rm -f "$OUT/"*.idsig
+      - uses: actions/upload-artifact@v4
         with:
-          name: animal-balloons-signed-apk
-          path: |
-            ${{ runner.temp }}/apk-diagnostic-artifact/animal-balloons-release.apk
-            ${{ runner.temp }}/apk-diagnostic-artifact/apk-diagnostics.txt
+          name: animal-balloons-1.1.0-trial
+          path: ${{ runner.temp }}/candidate/
           if-no-files-found: error
           retention-days: 14

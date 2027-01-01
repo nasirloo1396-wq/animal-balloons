@@ -76,11 +76,14 @@ button.q small{font-size:16px}
 @keyframes dr{to{transform:translateX(30px)}}
 .sub span{background:var(--card);padding:2px 10px;border-radius:14px}
 </style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src data:; media-src data:; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="game.css">
 </head>
 <body>
 <div id="app">
   <div id="hud" class="hide">
-    <div id="tc" role="button" aria-label="پخش دوباره صدا"><span id="te"></span><span id="tn"></span><span class="sp">🔊</span></div>
+    <div id="tools"><button id="pause" class="small-btn">⏸ توقف</button><button id="sound" class="small-btn" aria-pressed="false">🔊 صدا روشن</button></div>
+    <div id="tc" role="button" tabindex="0" aria-label="پخش دوباره صدا"><span id="te"></span><span id="tn"></span><span class="sp">🔊</span></div>
     <div id="bar"><i></i></div>
     <div class="sub"><span id="grp"></span><span id="prog"></span><span id="st">⭐ 0</span></div>
   </div>
@@ -92,6 +95,7 @@ button.q small{font-size:16px}
     <h1>بادکنک‌های حیوانات</h1>
     <div>هر حیوون رو ۵ بار بترکون و کلی چیز یاد بگیر!</div>
     <button class="big" id="go">شروع 🎈</button>
+    <div id="homeProgress"></div><button id="homeSound" class="small-btn" aria-pressed="false">🔊 صدا روشن</button>
   </div>
 
   <div id="fact" class="scr over hide"><div id="fe" style="font-size:96px"></div><div id="fn" style="font-size:34px;font-weight:800"></div><div id="fl"></div><button class="big" id="fb">ادامه ✅</button></div>
@@ -105,6 +109,10 @@ button.q small{font-size:16px}
     <div id="alb"></div>
     <button class="big" id="next">دور بعدی 🚀</button>
   </div>
+  <div id="modal" class="scr hide" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="panel"><div id="modalTitle" style="font-size:26px;font-weight:800"></div><div id="modalText"></div><button class="big" id="modalContinue">ادامه</button><button class="big secondary" id="modalOther">صفحه اصلی</button></div>
+  </div>
+  <div id="storageNotice" class="hide" role="status" style="position:absolute;bottom:0;left:8px;right:8px;z-index:25">ذخیره پیشرفت ممکن نیست؛ فضای دستگاه را بررسی کنید.</div>
 </div>
 
 <script>
@@ -147,109 +155,6 @@ tiger:'جنگل‌ها و علفزارهای آسیا',panda:'جنگل‌های 
 
 const RANKS=[[0,'جوجه‌ستاره 🐣'],[3000,'خرگوش تیزپا 🐰'],[9000,'شیر شجاع 🦁'],[18000,'قهرمان حیوان‌ها 🏆'],[30000,'استاد حیوان‌شناس 🎓']];
 const COL=[['#ff6b81','#e8334f'],['#4dabff','#1f7be0'],['#7be06a','#35b32b'],['#ffd23f','#f0a500'],['#c58bff','#8e4de0'],['#ff9a4d','#ee6a10'],['#4fe3c9','#16b59c'],['#ff8fd0','#e2509f']];
-let SV={};try{SV=JSON.parse(localStorage.getItem('ab2')||'{}')}catch(e){}
-const save=()=>{try{localStorage.setItem('ab2',JSON.stringify(SV))}catch(e){}};
-SV.alb=SV.alb||[];SV.st=SV.st||0;
-
-function play(k){const l=SND[k];if(l){try{const audio=new Audio(l[Math.random()*l.length|0]);const p=audio.play();if(p&&p.catch)p.catch(()=>speak(A[k][1]));}catch(e){speak(A[k][1])}}else speak(A[k][1])}
-let AC;const ac=()=>{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return null;AC=AC||new Ctx();if(AC.state==='suspended')AC.resume().catch(()=>{});return AC};
-function tone(f0,f1,d,t0,ty='sine'){const c=ac();if(!c)return;const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+t0;o.type=ty;o.frequency.setValueAtTime(f0,t);o.frequency.linearRampToValueAtTime(f1,t+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.25,t+.03);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+d+.05)}
-const jingle=a=>a.forEach((f,i)=>tone(f,f,.18,i*.15,'triangle'));
-const speak=t=>{try{if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;const u=new SpeechSynthesisUtterance(t);u.lang='fa-IR';u.rate=.8;window.speechSynthesis.cancel();window.speechSynthesis.speak(u)}catch(e){}};
-const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
-
-let st=SV.st,n=0,lv=0,rd=Math.max(0,Number(SV.rd)||0),gi=-1,tg=[],ix=0,cur='',bs=[],run=false,on=false,last=0,acc=0,miss=0,combo=0,W=0,H=0,G=GR[0],ht=0,fresh=[];
-
-function prog(){$('#prog').textContent=tg.map((k,i)=>i<ix?'✅':i===ix?A[k][0]+' '+n+'/5':'○').join(' ');$('#st').textContent='⭐ '+st;$('#bar i').style.width=((ix*5+n)*4)+'%'}
-function say(t){const s=$('#say');s.textContent=t;s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}
-function burst(b,e){
- const cx=b.x+b.s/2,cy=b.y+b.s*.6;
- for(let i=0;i<10;i++){const p=document.createElement('div');p.className='p';p.textContent=i%3?'✨':e;
-  p.style.cssText=`left:${cx}px;top:${cy}px;--dx:${(Math.random()-.5)*280}px;--dy:${(Math.random()-.5)*280}px`;
-  ar.appendChild(p);setTimeout(()=>p.remove(),1000)}}
-function confetti(){
- const em=['🎉','⭐','🎈','✨','🎊'],w=app.clientWidth,h=app.clientHeight;
- for(let i=0;i<48;i++){const p=document.createElement('div');p.className='p';p.textContent=em[i%5];
-  p.style.cssText=`left:${Math.random()*w}px;top:-20px;--dx:${(Math.random()-.5)*160}px;--dy:${h+40}px;animation-duration:${1.6+Math.random()*1.4}s;z-index:9`;
-  app.appendChild(p);setTimeout(()=>p.remove(),3200)}}
-
-function spawn(k){
- W=ar.clientWidth;H=ar.clientHeight;
- const L=Math.max(3,Math.floor(W/125)),lw=W/L;
- const free=[...Array(L).keys()].filter(i=>!bs.some(o=>o.lane===i&&o.el.isConnected&&o.y+o.s*1.2+50>H+10));
- if(!free.length)return false;
- const lane=free[Math.random()*free.length|0];
- const s=Math.min(lw-20,Math.min(104,W*.24)+Math.random()*16),c=COL[Math.random()*8|0],el=document.createElement('div');
- el.className='b'+(k==='gold'?' gold':'');
- el.style.cssText=`--s:${s}px;--c1:${k==='gold'?'#ffe066':c[0]};--c2:${k==='gold'?'#f0a500':c[1]}`;
- el.innerHTML='<i>'+(k==='gold'?'⭐':A[k][0])+'</i>';
- const b={k,el,s,lane,x:lane*lw+(lw-s)/2,y:H+10,vy:40+Math.min(rd,10)*2,t:0,ph:Math.random()*6,dead:false};
- el.addEventListener('pointerdown',e=>{e.preventDefault();pop(b)});
- ar.appendChild(el);bs.push(b)}
-function kill(b){b.dead=true;b.el.classList.add('pop');setTimeout(()=>b.el.remove(),230)}
-
-function pop(b){
- if(b.dead||!run)return;
- if(b.k==='gold'){kill(b);st+=300;SV.st=st;save();burst(b,'⭐');burst(b,'🌟');burst(b,'🎉');jingle([880,1175,1568,2093]);say('🌟 +۳۰۰');prog();return}
- if(cur&&b.k===cur){
-  kill(b);play(cur);combo++;const m=Math.min(3,1+(combo/3|0)),pt=100*m;st+=pt;lv+=pt;n++;burst(b,A[cur][0]);SV.st=st;save();
-  tone(500+combo*60,700+combo*60,.12,.05);
-  if(combo%3===0){ar.classList.remove('shk');void ar.offsetWidth;ar.classList.add('shk');jingle([784,988,1319])}
-  if(n<5){say('+'+pt+' '+A[cur][0]+(m>1?' 🔥×'+m:'')+' '+n+'/5');prog();return}
-  const k=cur;
-  if(!SV.alb.includes(k)){SV.alb.push(k);fresh.push(k)}save();
-  cur='';ix++;n=0;prog();jingle([659,880,1175]);setTimeout(()=>fact(k),1400);
- }else{
-  combo=0;miss++;const i=b.el.firstChild;i.classList.remove('sh');void i.offsetWidth;i.classList.add('sh');
-  play(b.k);say(A[b.k][0]+' '+A[b.k][1]);
- }}
-
-function setTarget(){
- cur=tg[ix];ht=0;$('#te').textContent=A[cur][0];$('#tn').textContent=A[cur][1]+' کدومه؟';
- setTimeout(()=>play(cur),300)}
-
-function loop(t){
- if(!run){on=false;return}
- const dt=Math.min(.05,(t-last)/1000);last=t;acc+=dt;ht+=dt;
- W=ar.clientWidth;H=ar.clientHeight;
- const alive=bs.filter(b=>!b.dead);
- if(cur&&!alive.some(b=>b.k===cur))spawn(cur);
- else if(acc>.7&&alive.length<7){acc=0;const r=Math.random();spawn(r<.08?'gold':r<.4&&cur?cur:G.a[Math.random()*G.a.length|0])}
- for(const b of bs){if(b.dead)continue;b.y-=b.vy*dt;b.t+=dt;
-  b.el.style.transform=`translate3d(${b.x+Math.sin(b.t*1.5+b.ph)*6}px,${b.y}px,0)`;
-  b.el.classList.toggle('hint',!!cur&&b.k===cur&&ht>7);
-  if(b.y<-b.s*1.2-60){b.dead=true;b.el.remove()}}
- bs=bs.filter(b=>!b.dead||b.el.parentNode);
- requestAnimationFrame(loop)}
-
-function newRound(resume=false){
- if(!resume){if(rd>=GR.length){rd=0;st=0;SV.st=0;}rd++;}
- SV.rd=rd;SV.resumeNext=false;save();
- gi=(rd-1)%GR.length;G=GR[gi];theme(gi);
- tg=shuffle(G.a).slice(0,5);ix=0;n=0;lv=0;miss=0;combo=0;cur='';fresh=[];
- bs.forEach(b=>b.el.remove());bs=[];
- $('#end').classList.add('hide');$('#hud').classList.remove('hide');
- $('#grp').textContent='مرحله '+rd+' از '+GR.length+' · '+G.e+' '+G.n;
- $('#te').textContent=G.e;$('#tn').textContent='حیوان‌های '+G.n;
- prog();say(G.e+' '+G.n);
- run=true;last=performance.now();acc=0;
- setTimeout(setTarget,1300);
- if(!on){on=true;requestAnimationFrame(loop)}}
-
-function endRound(){
- run=false;SV.rd=rd;SV.resumeNext=true;save();bs.forEach(b=>b.el.remove());bs=[];
- const n=miss===0?3:miss<3?2:1;
- $('#medal').textContent=['','🥉','🥈','🥇'][n];
- $('#stars').textContent='⭐'.repeat(n)+'☆'.repeat(3-n);
- $('#es').textContent='امتیاز این مرحله: '+lv+' · مجموع: '+st;
- $('#rank').textContent='رتبه: '+RANKS.filter(r=>st>=r[0]).pop()[1];
- $('#nw').textContent=fresh.length?'🎁 استیکر جدید: '+fresh.map(k=>A[k][0]).join(' '):'';
- $('#alb').innerHTML=ALL.map(k=>'<span class="'+(SV.alb.includes(k)?'':'l')+'">'+(SV.alb.includes(k)?A[k][0]:'❔')+'</span>').join('');
- $('#end').classList.remove('hide');jingle([523,659,784,1047]);confetti();
- const fin=rd>=GR.length;$('#next').textContent=fin?'شروع دوباره بازی 🔄':'مرحله بعدی 🚀';
- if(fin){$('#es').textContent='🏆 پایان بازی! امتیاز نهایی: '+st;$('#medal').textContent='🏆';setTimeout(()=>speak('آفرین! بازی تموم شد'),900)}
- if(SV.alb.length>=ALL.length)setTimeout(()=>speak('آفرین! آلبوم کامل شد'),900)}
-
 const TH=[
 {s:['#8fd9ff','#e8f9ff'],g:['#7ad65a','#4fae3a',20],d:[['☀️',6,2,56],['☁️',55,4,50],['☁️',25,18,40],['🌳',4,70,60],['🌻',80,76,36],['🌾',60,80,34],['🚜',34,78,44]]},
 {s:['#9fdcff','#fff3d6'],g:['#9be37a','#5fbf4a',18],d:[['☀️',8,2,50],['☁️',60,6,46],['🏡',70,66,70],['🌷',8,80,34],['🌼',30,82,32],['🦋',45,28,30],['🌳',88,66,56]]},
@@ -261,20 +166,7 @@ const TH=[
 {s:['#9fe3ff','#fff7d6'],g:['#8fe07a','#5fbf4a',18],d:[['☀️',70,2,52],['🌈',24,6,64],['🌼',6,78,36],['🌷',28,84,34],['🌻',60,76,40],['🌸',84,84,34]]},
 {s:['#4aa8ff','#cfeaff'],g:['#e8f6ff','#ffffff',10],d:[['☁️',10,10,60],['☁️',60,6,56],['☁️',35,50,50],['☀️',76,24,56],['🌈',18,34,70]]},
 {s:['#b6e3ff','#fff1c9'],g:['#9be37a','#5fbf4a',18],d:[['☁️',22,6,44],['🎡',6,50,80],['🎪',68,62,64],['🌳',88,70,50],['🎈',40,12,40],['🎈',55,8,34]]}];
-function theme(i){const T=TH[i],s=$('#scene');document.body.style.background=T.s[0];
- s.style.background='linear-gradient('+T.s[0]+','+T.s[1]+')';
- s.innerHTML='<div style="position:absolute;left:0;right:0;bottom:0;height:'+T.g[2]+'%;background:linear-gradient('+T.g[0]+','+T.g[1]+')"></div>'+T.d.map(d=>'<span class="dc'+(d[0]==='☁️'||d[0]==='🫧'?' cl':'')+'" style="left:'+d[1]+'%;top:'+d[2]+'%;font-size:'+d[3]+'px">'+d[0]+'</span>').join('')}
-function cont(){run=true;last=performance.now();acc=0;if(!on){on=true;requestAnimationFrame(loop)}setTarget()}
-function fact(k){
- const a=A[k];$('#fe').textContent=a[0];$('#fn').textContent=a[1];
- $('#fl').innerHTML='<p>🏠 زیستگاه: '+(HAB[k]||'زیستگاه‌های گوناگون')+'</p><p>🍽️ می‌خوره: '+a[2]+'</p><p>💡 '+a[3]+'</p>';
- $('#fact').classList.remove('hide');
- bs.forEach(b=>b.el.remove());bs=[];run=false;
- speak(a[1]+'. زیستگاهش '+(HAB[k]||'زیستگاه‌های گوناگون')+'. غذایش '+a[2])}
-$('#fb').onclick=()=>{$('#fact').classList.add('hide');prog();ix>=tg.length?endRound():cont()};
-$('#go').onclick=()=>{ac();$('#start').classList.add('hide');newRound(rd>0&&!SV.resumeNext)};
-$('#next').onclick=()=>{ac();newRound(false)};
-$('#tc').onclick=()=>{if(cur){play(cur);speak(A[cur][1])}};
 </script>
+<script src="game.js"></script>
 </body>
 </html>
